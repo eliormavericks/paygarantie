@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GarantiePay- Suivi & Certification</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Livraison Confiance</h1>
+        <p>Garantir la fiabilité et mesurer la rapidité de vos livreurs</p>
+    </header>
+
+    <div class="card">
+        <div class="card-title">📦 Créer une nouvelle course</div>
+        <div class="form-group">
+            <input type="text" id="inputNomCourse" placeholder="Nom de la course (ex: Livraison Colis Express)" class="input-text-left">
+            <input type="text" id="inputNomLivreur" placeholder="Nom du livreur (ex: Thomas N.)" class="input-text-left">
+            <button class="btn btn-primary" onclick="creerNouvelleCourse()">Lancer la course</button>
+        </div>
+    </div>
+
+    <div id="zoneCourseActive" class="hidden">
+        <div class="card">
+            <div class="status-container">
+                <div>
+                    <span class="order-title" id="displayNomCourse">Course</span>
+                    <p class="order-subtitle">Livreur assigné : <strong id="displayNomLivreur">-</strong></p>
+                </div>
+                <span id="statutBadge" class="badge badge-en_cours">En cours</span>
+            </div>
+        </div>
+
+        <div class="grid">
+            
+            <div class="card">
+                <div class="card-title">🛒 Espace Client (Acheteur)</div>
+                <p class="card-instruction">Dès que le livreur arrive, donnez-lui ce code secret pour certifier l'heure de dépôt.</p>
+                
+                <div class="code-box">
+                    <div class="code-label">Code de validation</div>
+                    <div class="code-text" id="buyerCodeDisplay">CONF-XXXX</div>
+                </div>
+
+                <button id="btnLitige" class="btn btn-danger" onclick="declencherLitige()">⚠️ Signaler un problème / Retard</button>
+            </div>
+
+            <div class="card">
+                <div class="card-title">🛵 Espace Livreur</div>
+                <p class="card-instruction-vendeur">Dès que vous êtes arrivé à destination, marquez l'action avant de demander le code.</p>
+                
+                <button id="btnLivrer" class="btn btn-success" onclick="marquerLivre()">Action : Arrivé à destination</button>
+                
+                <div class="input-section">
+                    <label class="input-label">Saisir le code fourni par le client :</label>
+                    <input type="text" id="vendeurInputCode" placeholder="EX: CONF-A78X" maxlength="9">
+                    <button id="btnValiderCode" class="btn btn-primary" onclick="verifierCode()">Valider la livraison</button>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="card">
+            <div class="card-title">📊 Données de Performance & Certification</div>
+            <div class="logs" id="logConsole">Chronomètres en attente...</div>
+            
+            <div id="zoneTelechargement" class="hidden text-center" style="margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+                <p style="font-size: 0.9rem; margin-bottom: 1rem; color: var(--text-main);">
+                    ✨ <strong>Course certifiée !</strong> Vous pouvez télécharger le badge numérique de performance du livreur.
+                </p>
+                <button class="btn btn-success" id="btnDownload">Télécharger le Logo de Certification (SVG)</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    let currentCourse = null;
+
+    // Fonction pour générer un code aléatoire
+    function genererCode() {
+        const caracteres = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = 'CONF-';
+        for (let i = 0; i < 4; i++) {
+            code += caracteres.charAt(Math.floor(Math.random() * caracteres.length));
+        }
+        return code;
+    }
+
+    // Action : Création dynamique de la course
+    function creerNouvelleCourse() {
+        const nomCourse = document.getElementById('inputNomCourse').value.trim();
+        const nomLivreur = document.getElementById('inputNomLivreur').value.trim();
+
+        if (!nomCourse || !nomLivreur) {
+            alert("Veuillez remplir le nom de la course et le nom du livreur.");
+            return;
+        }
+
+        // Initialisation de la structure de données
+        currentCourse = {
+            nom: nomCourse,
+            livreur: nomLivreur,
+            codeSecret: genererCode(),
+            statut: "en_cours",
+            timestamps: {
+                created_at: new Date(),
+                delivered_at: null,
+                dispute_at: null,
+                resolved_at: null
+            }
+        };
+
+        // Mise à jour de l'affichage textuel
+        document.getElementById('displayNomCourse').innerText = currentCourse.nom;
+        document.getElementById('displayNomLivreur').innerText = currentCourse.livreur;
+        document.getElementById('buyerCodeDisplay').innerText = currentCourse.codeSecret;
+        
+        // Réinitialisation des champs et affichage de la zone
+        document.getElementById('vendeurInputCode').value = "";
+        document.getElementById('zoneCourseActive').classList.remove('hidden');
+        document.getElementById('zoneTelechargement').classList.add('hidden');
+
+        // Réactivation des boutons pour la nouvelle course
+        document.getElementById('btnLivrer').disabled = false;
+        document.getElementById('btnLivrer').style.opacity = 1;
+        document.getElementById('btnLitige').disabled = false;
+        document.getElementById('btnLitige').style.opacity = 1;
+        document.getElementById('btnValiderCode').disabled = false;
+        document.getElementById('vendeurInputCode').disabled = false;
+
+        mettreAJourInterface();
+    }
+
+    function mettreAJourInterface() {
+        if (!currentCourse) return;
+
+        const badge = document.getElementById('statutBadge');
+        badge.innerText = currentCourse.statut.replace('_', ' ');
+        badge.className = `badge badge-${currentCourse.statut}`;
+
+        if (currentCourse.statut === 'livre') {
+            document.getElementById('btnLivrer').disabled = true;
+            document.getElementById('btnLivrer').style.opacity = 0.5;
+        }
+        if (currentCourse.statut === 'litige') {
+            document.getElementById('btnLitige').disabled = true;
+            document.getElementById('btnLitige').style.opacity = 0.5;
+        }
+        if (currentCourse.statut === 'termine') {
+            document.getElementById('btnLivrer').disabled = true;
+            document.getElementById('btnLitige').disabled = true;
+            document.getElementById('btnValiderCode').disabled = true;
+            document.getElementById('vendeurInputCode').disabled = true;
+            document.getElementById('zoneTelechargement').classList.remove('hidden');
+            
+            // Préparer le bouton de téléchargement du logo généré
+            preparerTelechargementLogo();
+        }
+
+        afficherPerformance();
+    }
+
+    function marquerLivre() {
+        if(currentCourse && currentCourse.statut === 'en_cours') {
+            currentCourse.statut = 'livre';
+            currentCourse.timestamps.delivered_at = new Date();
+            mettreAJourInterface();
+        }
+    }
+
+    function declencherLitige() {
+        if(currentCourse && currentCourse.statut !== 'termine') {
+            currentCourse.statut = 'litige';
+            currentCourse.timestamps.dispute_at = new Date();
+            mettreAJourInterface();
+        }
+    }
+
+    function verifierCode() {
+        if (!currentCourse) return;
+
+        const codeSaisi = document.getElementById('vendeurInputCode').value.trim().toUpperCase();
+        
+        if (codeSaisi === currentCourse.codeSecret) {
+            currentCourse.statut = 'termine';
+            currentCourse.timestamps.resolved_at = new Date();
+            
+            if(!currentCourse.timestamps.delivered_at) {
+                currentCourse.timestamps.delivered_at = currentCourse.timestamps.resolved_at;
+            }
+
+            alert("Code valide ! Livraison validée et clôturée.");
+            mettreAJourInterface();
+        } else {
+            alert("Code incorrect. La course reste bloquée.");
+        }
+    }
+
+    function afficherPerformance() {
+        const logs = document.getElementById('logConsole');
+        let texte = `[Système] Course démarrée à : ${currentCourse.timestamps.created_at.toLocaleTimeString()}\n`;
+
+        if (currentCourse.timestamps.delivered_at) {
+            const delaiLivraison = Math.round((currentCourse.timestamps.delivered_at - currentCourse.timestamps.created_at) / 1000);
+            texte += `[Rapidité Livreur] Arrivé à destination en : ${delaiLivraison} secondes.\n`;
+        }
+
+        if (currentCourse.timestamps.dispute_at) {
+            texte += `[⚠️ Alerte] Incident ou retard signalé à : ${currentCourse.timestamps.dispute_at.toLocaleTimeString()}\n`;
+        }
+
+        if (currentCourse.timestamps.resolved_at && currentCourse.timestamps.dispute_at) {
+            const delaiResolution = Math.round((currentCourse.timestamps.resolved_at - currentCourse.timestamps.dispute_at) / 1000);
+            texte += `[Résolution Incident] Problème réglé en : ${delaiResolution} secondes.\n`;
+        }
+
+        if (currentCourse.statut === 'termine') {
+            texte += `\n[Calcul de Note] Statistiques figées avec succès pour ${currentCourse.livreur}.`;
+        }
+
+        logs.innerText = texte;
+    }
+
+    // Génération dynamique d'une image SVG (Logo/Badge) contenant les vraies infos
+    function preparerTelechargementLogo() {
+        const delaiLivraison = Math.round((currentCourse.timestamps.delivered_at - currentCourse.timestamps.created_at) / 1000);
+        const aEuLitige = currentCourse.timestamps.dispute_at ? "OUI (Résolu)" : "AUCUN";
+
+        // Création d'un visuel SVG propre (Badge de confiance rond/moderne)
+        const svgContent = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+            <defs>
+                <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" style="stop-color:#2563eb;stop-opacity:1" />
+                    <stop offset="100%" style="stop-color:#10b981;stop-opacity:1" />
+                </linearGradient>
+            </defs>
+            <circle cx="200" cy="200" r="180" fill="url(#grad)" />
+            <circle cx="200" cy="200" r="160" fill="#ffffff" />
+            
+            <path d="M160 210 l30 30 l60 -60" stroke="#10b981" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            
+            <text x="200" y="110" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#64748b" text-anchor="middle" letter-spacing="2">LIVRAISON CERTIFIÉE</text>
+            <text x="200" y="145" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#0f172a" text-anchor="middle">${currentCourse.livreur}</text>
+            
+            <line x1="80" y1="260" x2="320" y2="260" stroke="#e2e8f0" stroke-width="2" />
+            
+            <text x="200" y="290" font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">Temps de course : ${delaiLivraison}s</text>
+            <text x="200" y="315" font-family="Arial, sans-serif" font-size="12" fill="#64748b" text-anchor="middle">Incident de parcours : ${aEuLitige}</text>
+            
+            <text x="200" y="355" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#2563eb" text-anchor="middle">TIERS DE CONFIANCE NUMÉRIQUE</text>
+        </svg>`;
+
+        const blob = new Blob([svgContent], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        
+        const downloadBtn = document.getElementById('btnDownload');
+        downloadBtn.onclick = function() {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `certification_${currentCourse.livreur.replace(/\s+/g, '_')}.svg`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        };
+    }
+</script>
+
+</body>
+</html>
